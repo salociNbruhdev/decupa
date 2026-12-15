@@ -41,7 +41,7 @@ app.innerHTML = `
         <span title="Áudio" aria-label="Áudio">${icon('volume',15)}</span>
       </div>
       <div class="timeline-view">
-        <div class="timeline-scroll" id="timelineScroll" tabindex="0" aria-label="Arraste ou use as setas para mover a timeline">
+        <div class="timeline-scroll" id="timelineScroll" tabindex="0" aria-label="Arraste para mover, pince com dois dedos para ampliar ou use as setas">
           <div class="timeline-inner" id="timelineInner">
             <div class="ruler" id="ruler"></div>
             <div class="tracks" id="tracks">
@@ -83,7 +83,10 @@ const timeline = $('#timelineScroll');
 const tracks = $('#tracks');
 let activeClip = null;
 let syncedScroll = 0;
-let mouseDrag = null;
+const timelinePointers = new Map();
+let drag = null;
+let pinch = null;
+let timelinePaint = 0;
 let suppressClick = false;
 
 function setTime(time, follow = true) {
@@ -218,31 +221,74 @@ $('#fullscreen').onclick = () => {
   if (duration) video.requestFullscreen?.().catch(() => toast('Tela cheia indisponível.'));
 };
 
+function seekToTimelineScroll() {
+  syncedScroll = timeline.scrollLeft;
+  setTime(syncedScroll / tracks.clientWidth * duration, false);
+}
+
 timeline.addEventListener('scroll', () => {
   if (!duration || timeline.scrollLeft === syncedScroll) return;
-  syncedScroll = timeline.scrollLeft;
   pauseForEdit();
-  setTime(timeline.scrollLeft / tracks.clientWidth * duration, false);
+  seekToTimelineScroll();
 });
+
+function pinchGeometry() {
+  const [first, second] = timelinePointers.values();
+  return {
+    distance: Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)),
+    center: (first.x + second.x) / 2,
+  };
+}
+
 timeline.addEventListener('pointerdown', event => {
-  if (!duration || event.button !== 0) return;
-  suppressClick = false;
-  pauseForEdit();
-  if (event.pointerType !== 'mouse') return;
-  mouseDrag = { id: event.pointerId, x: event.clientX, left: timeline.scrollLeft, moved: false };
+  if (!duration || event.button !== 0 || timelinePointers.size >= 2) return;
+  if (timelinePointers.size && event.pointerType !== 'touch') return;
+  const point = { x: event.clientX, y: event.clientY };
+  timelinePointers.set(event.pointerId, point);
   timeline.setPointerCapture(event.pointerId);
+  pauseForEdit();
+  if (timelinePointers.size === 1) {
+    suppressClick = false;
+    drag = { x: point.x, scroll: timeline.scrollLeft };
+    return;
+  }
+  const { distance, center } = pinchGeometry();
+  const trackLeft = tracks.getBoundingClientRect().left;
+  pinch = {
+    distance,
+    zoom,
+    anchor: (center - trackLeft) / tracks.clientWidth,
+  };
+  drag = null;
+  suppressClick = true;
 });
+
 timeline.addEventListener('pointermove', event => {
-  if (mouseDrag?.id !== event.pointerId) return;
-  const distance = event.clientX - mouseDrag.x;
-  if (Math.abs(distance) > 4) mouseDrag.moved = true;
-  if (mouseDrag.moved) timeline.scrollLeft = mouseDrag.left - distance;
+  if (!timelinePointers.has(event.pointerId)) return;
+  timelinePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pinch) {
+    const { distance, center } = pinchGeometry();
+    setZoom(pinch.zoom * distance / pinch.distance, { anchor: pinch.anchor, center });
+    return;
+  }
+  if (!drag) return;
+  const distance = event.clientX - drag.x;
+  if (Math.abs(distance) > 4) suppressClick = true;
+  if (suppressClick) {
+    timeline.scrollLeft = drag.scroll - distance;
+    seekToTimelineScroll();
+  }
 });
-timeline.addEventListener('pointerup', () => {
-  suppressClick = Boolean(mouseDrag?.moved);
-  mouseDrag = null;
-});
-timeline.addEventListener('pointercancel', () => { mouseDrag = null; });
+
+function endTimelineGesture(event) {
+  if (!timelinePointers.delete(event.pointerId)) return;
+  pinch = null;
+  const [remaining] = timelinePointers.values();
+  drag = remaining ? { x: remaining.x, scroll: timeline.scrollLeft } : null;
+}
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  timeline.addEventListener(event, endTimelineGesture);
+}
 timeline.addEventListener('click', event => {
   if (suppressClick || !duration) return;
   pauseForEdit();
@@ -330,13 +376,25 @@ $('#clips').onclick = event => {
   updateMarks();
 };
 
-function setZoom(value) {
+function setZoom(value, gesture) {
   zoom = Math.max(1, Math.min(8, value));
   $('#timelineInner').style.flexBasis = `${zoom * 100}%`;
   $('#zoomLabel').textContent = `${Math.round(zoom * 100)}%`;
-  drawRuler();
-  drawWave();
-  updateTime();
+  if (gesture) {
+    const bounds = timeline.getBoundingClientRect();
+    const offset = gesture.center - (bounds.left + bounds.width / 2);
+    timeline.scrollLeft = gesture.anchor * tracks.clientWidth - offset;
+    seekToTimelineScroll();
+  } else {
+    updateTime();
+  }
+  if (!timelinePaint) {
+    timelinePaint = requestAnimationFrame(() => {
+      timelinePaint = 0;
+      drawRuler();
+      drawWave();
+    });
+  }
 }
 $('#zoomIn').onclick = () => setZoom(zoom * 2);
 $('#zoomOut').onclick = () => setZoom(zoom / 2);
