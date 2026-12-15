@@ -1,8 +1,8 @@
 # Decupa
 
-Aplicativo de decupagem para Android, projetado para uso na horizontal. Permite importar vídeos, visualizar miniaturas e a forma de onda, marcar trechos, ajustar os limites à esquerda e à direita e compartilhar uma lista de cortes em TXT.
+Aplicativo de decupagem para Android, projetado para uso na vertical. Permite importar vídeos, visualizar miniaturas e a forma de onda, marcar trechos, arrastar a timeline, ajustar os limites à esquerda e à direita dividir no cursor e compartilhar uma lista de cortes em TXT.
 
-O APK de teste está disponível em [Decupa.apk](Decupa.apk). Requer Android 6.0 ou superior. Esta versão não exporta um vídeo já cortado; os cortes são marcações para decupagem. A compatibilidade com formatos de vídeo e áudio depende do dispositivo.
+O APK de teste está disponível em [GitHub Releases](https://github.com/salociNbruhdev/decupa/releases/latest). Requer Android 6.0 ou superior. Esta versão não exporta um vídeo já cortado; os cortes são marcações para decupagem. A compatibilidade com formatos de vídeo e áudio depende do dispositivo.
 
 ## Executar no navegador
 
